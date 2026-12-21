@@ -100,13 +100,26 @@ describe('devices', () => {
     const d = dataOf(r);
     expect(d.devices[0]).toMatchObject({ serial: 'C02ABC12345', model: 'MacBook Air 13-inch (M3)', orderNumber: 'ORD-1001', purchaseSource: 'RESELLER', status: 'ASSIGNED' });
     expect(d.devices[0].wifiMac).toBeUndefined();
-    expect(d).toMatchObject({ count: 1, total: 7, notFound: ['C02XYZ99999'], next_cursor: 'CUR2', more: true });
+    // More pages: an unlisted serial may be on one of them, so it is not reported missing.
+    expect(d).toMatchObject({ count: 1, total: 7, next_cursor: 'CUR2', more: true });
+    expect(d.notFound).toBeUndefined();
+    expect(d.note).toMatch(/Partial result/);
     const q = f.apiCalls('alpha')[0].url.searchParams;
     expect(q.get('filter[serialNumber]')).toBe('C02ABC12345,C02XYZ99999');
     expect(q.get('filter[productFamily]')).toBe('Mac');
     expect(q.get('filter[status]')).toBe('ASSIGNED');
     expect(q.get('filter[addedToOrgDateTime][GTE]')).toBe('2026-01-01T00:00:00Z');
     expect(q.get('limit')).toBe('50');
+  });
+
+  it('reports serials as not found only when the whole result is in one page', async () => {
+    fakeApple({ 'GET /v1/orgDevices': list([device('C02ABC12345')]) });
+    const d = dataOf(await call('abm_search_devices', { org: 'alpha', serials: ['C02ABC12345', 'C02XYZ99999'] }));
+    expect(d).toMatchObject({ count: 1, notFound: ['C02XYZ99999'] });
+    expect(d.note).toBeUndefined();
+    fakeApple({ 'GET /v1/orgDevices': list([device('C02ABC12345')]) });
+    const later = dataOf(await call('abm_search_devices', { org: 'alpha', serials: ['C02ABC12345', 'C02XYZ99999'], cursor: 'CUR2' }));
+    expect(later.notFound).toBeUndefined();
   });
 
   it('allows org "all" only with serials, and groups answers by organisation', async () => {

@@ -185,14 +185,20 @@ const SEARCH: ToolSpec = {
         }
       }
     }
-    const missing = args.serials
+    // A serial is reported missing only when this page is the whole result: with a cursor, or more
+    // pages to come, an unlisted serial may be on another page.
+    const complete = !args.cursor && !page.more && !page.nextCursor;
+    const missing = args.serials && complete
       ? (args.serials as string[]).filter((s) => !devices.some((d) => d.serial === s))
       : [];
     return compact({
       count: devices.length,
       total: page.total,
       devices,
-      notFound: args.serials && missing.length ? missing : undefined,
+      notFound: missing.length ? missing : undefined,
+      note: args.serials && !complete
+        ? 'Partial result: serials not listed here may be on another page, so none is reported as not found.'
+        : undefined,
       next_cursor: page.nextCursor,
       more: page.more || undefined,
     });
