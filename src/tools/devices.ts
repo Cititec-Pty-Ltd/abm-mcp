@@ -4,6 +4,7 @@ import { collect, resource, resources } from './jsonapi.js';
 import type { Resource } from './jsonapi.js';
 import { InputError, arr, bool, clean, compact, fmtDate, num, obj } from './shared.js';
 import type { Ctx, ParamSpec, ToolSpec } from './spec.js';
+import { withFieldFallback } from './fields.js';
 
 /** Apple serial numbers: letters and digits (10-12 today; older and odd ones vary). */
 export const SERIAL_RE = /^[A-Z0-9]{8,20}$/;
@@ -297,12 +298,13 @@ const SUMMARY: ToolSpec = {
       }
       return out;
     };
-    const servers = resources(
-      await ctx.get('/v1/mdmServers', [
-        ['fields[mdmServers]', 'serverName,serverType,deviceCount'],
+    const { result: serverDoc } = await withFieldFallback('serverName,serverType,deviceCount', 'serverName,serverType', (fields) =>
+      ctx.get('/v1/mdmServers', [
+        ['fields[mdmServers]', fields],
         ['limit', 1000],
       ])
-    ).map((s) => compact({ id: s.id, name: clean(s.attributes.serverName, 100), type: clean(s.attributes.serverType, 30), devices: num(s.attributes.deviceCount) }));
+    );
+    const servers = resources(serverDoc).map((s) => compact({ id: s.id, name: clean(s.attributes.serverName, 100), type: clean(s.attributes.serverType, 30), devices: num(s.attributes.deviceCount) }));
     return compact({
       devices: page.items.length,
       incomplete: page.more ? 'stopped at 30,000 devices' : undefined,

@@ -3,10 +3,16 @@ import { ID_RE, SERIALS } from './devices.js';
 import { collect, resource } from './jsonapi.js';
 import { InputError, arr, clean, compact, fmtDate, num, obj } from './shared.js';
 import type { Ctx, ToolSpec } from './spec.js';
+import { withFieldFallback } from './fields.js';
 
 /** MDM servers, device assignment (the only writes), activities and audit events. */
 
 const SERVER_FIELDS = 'serverName,serverType,status,deviceCount,defaultProductFamilies,lastConnectedDateTime,lastConnectedIp,createdDateTime,updatedDateTime';
+/** The MDM server fields every organisation has. Apple serves the newer ones (status, deviceCount, defaultProductFamilies,
+ * lastConnected...) only to some organisations so far, and rejects the whole request otherwise. */
+export const BASIC_SERVER_FIELDS = 'serverName,serverType,createdDateTime,updatedDateTime';
+export const NEWER_FIELDS_NOTE = 'Apple does not serve status, device counts, default product families or last connection for this organisation yet.';
+
 
 const MDM_SERVER_ID = { type: 'string' as const, description: 'The MDM server ID (from abm_list_mdm_servers).', required: true, maxLength: 80, pattern: ID_RE };
 
@@ -18,7 +24,9 @@ const LIST_SERVERS: ToolSpec = {
   scope: 'one_or_all',
   params: {},
   run: async (_args, ctx) => {
-    const page = await collect(ctx, '/v1/mdmServers', [['fields[mdmServers]', SERVER_FIELDS]], 1000, 5);
+    const { result: page, basic } = await withFieldFallback(SERVER_FIELDS, BASIC_SERVER_FIELDS, (fields) =>
+      collect(ctx, '/v1/mdmServers', [['fields[mdmServers]', fields]], 1000, 5)
+    );
     const servers = page.items.map((s) => {
       const a = s.attributes;
       return compact({
@@ -34,7 +42,7 @@ const LIST_SERVERS: ToolSpec = {
         updated: fmtDate(a.updatedDateTime, ctx.timeZone),
       });
     });
-    return { count: servers.length, mdmServers: servers };
+    return compact({ count: servers.length, mdmServers: servers, note: basic ? NEWER_FIELDS_NOTE : undefined });
   },
 };
 

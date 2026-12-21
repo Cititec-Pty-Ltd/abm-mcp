@@ -196,6 +196,36 @@ describe('devices', () => {
   });
 });
 
+describe('organisations whose ABM lacks the newer MDM server fields', () => {
+  const refuseNewer = (url: URL) =>
+    /deviceCount|status/.test(url.searchParams.get('fields[mdmServers]') ?? '')
+      ? json({ errors: [{ status: '400', code: 'PARAMETER_ERROR.INVALID', detail: "'deviceCount' is not a valid field name" }] }, 400)
+      : list([server('SRV1', 'Jamf', { deviceCount: undefined })]);
+
+  it('abm_list_mdm_servers asks again with the basic fields and says so', async () => {
+    const f = fakeApple({ 'GET /v1/mdmServers': refuseNewer });
+    const d = dataOf(await call('abm_list_mdm_servers', { org: 'alpha' }));
+    expect(d.mdmServers).toEqual([{ id: 'SRV1', name: 'Jamf', type: 'MDM' }]);
+    expect(d.note).toMatch(/does not serve status, device counts/);
+    expect(f.apiCalls().map((c) => c.url.searchParams.get('fields[mdmServers]'))).toEqual([
+      expect.stringContaining('deviceCount'),
+      'serverName,serverType,createdDateTime,updatedDateTime',
+    ]);
+  });
+
+  it('abm_device_summary lists servers without counts', async () => {
+    fakeApple({ 'GET /v1/orgDevices': list([device('C1')]), 'GET /v1/mdmServers': refuseNewer });
+    const d = dataOf(await call('abm_device_summary', { org: 'alpha' }));
+    expect(d.mdmServers).toEqual([{ id: 'SRV1', name: 'Jamf', type: 'MDM' }]);
+  });
+
+  it('other rejections are not retried', async () => {
+    const f = fakeApple({ 'GET /v1/mdmServers': json({ errors: [{ status: '400', code: 'PARAMETER_ERROR.INVALID', detail: 'limit is too big' }] }, 400) });
+    expect(textOf(await call('abm_list_mdm_servers', { org: 'alpha' }))).toMatch(/rejected/);
+    expect(f.apiCalls()).toHaveLength(1);
+  });
+});
+
 describe('device assignment (writes)', () => {
   it('checks the server, then posts one ASSIGN_DEVICES activity', async () => {
     const f = fakeApple({
