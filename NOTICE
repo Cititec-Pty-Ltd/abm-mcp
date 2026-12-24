@@ -3,5 +3,9 @@ Copyright 2026 Cititec Pty Ltd
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-No code was copied from other projects. Endpoints and fields follow Apple's public
+This product includes software developed by WYRE Technology
+(https://github.com/WYRE-AI/unifi-mcp), licensed under the Apache License 2.0:
+the logger, part of the rate-limit handling, and the build and container setup.
+
+Endpoints and fields follow Apple's public
 "Apple School Manager and Apple Business APIs" documentation.
